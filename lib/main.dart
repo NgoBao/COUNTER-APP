@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   runApp(const MyApp());
 }
@@ -89,11 +89,14 @@ class MyHomePage extends StatefulWidget {
   State<MyHomePage> createState() => _MyHomePageState();
 }
 
-// STATE CHANGE - ANIMATION
 class _MyHomePageState extends State<MyHomePage>
     with SingleTickerProviderStateMixin {
+
   int _counter = 0;
   bool _isFirstImage = true;
+
+  // NEW: history list (max 5)
+  final List<int> _history = [];
 
   late final AnimationController _controller;
   late final Animation<double> _anim;
@@ -112,8 +115,9 @@ class _MyHomePageState extends State<MyHomePage>
       curve: Curves.easeInOut,
     );
 
-    // INITIAL SET FOR OPACITY
     _controller.value = 1.0;
+
+    _loadCounter(); // NEW: restore saved counter
   }
 
   @override
@@ -122,37 +126,85 @@ class _MyHomePageState extends State<MyHomePage>
     super.dispose();
   }
 
-  // THREE MAIN FUNCTIONS 
-  void _add(int step) { // CUSTOMIZE WITH SPECIFIC INCREMENT
-    setState(() => _counter += step);
+  // ---------------------------
+  //   PERSISTENCE
+  // ---------------------------
+  Future<void> _loadCounter() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _counter = prefs.getInt('counter') ?? 0;
+    });
+  }
+
+  Future<void> _saveCounter() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('counter', _counter);
+  }
+
+  // ---------------------------
+  //   HISTORY (last 5 actions)
+  // ---------------------------
+  void _pushHistory() {
+    _history.add(_counter);
+    if (_history.length > 5) {
+      _history.removeAt(0);
+    }
+  }
+
+  void _undo() {
+    if (_history.isEmpty) return;
+    setState(() {
+      _counter = _history.removeLast();
+    });
+    _saveCounter();
+  }
+
+  // ---------------------------
+  //   COUNTER ACTIONS
+  // ---------------------------
+  void _add(int step) {
+    setState(() {
+      _pushHistory();
+      _counter += step;
+    });
+    _saveCounter();
   }
 
   void _decrement() {
     if (_counter == 0) return;
-    setState(() => _counter--);
+    setState(() {
+      _pushHistory();
+      _counter--;
+    });
+    _saveCounter();
   }
 
   void _reset() {
     if (_counter == 0) return;
-    setState(() => _counter = 0);
+    setState(() {
+      _pushHistory();
+      _counter = 0;
+    });
+    _saveCounter();
   }
 
-  // SWITCH IAMGE ALONG WITH THEMES
+  // ---------------------------
+  //   IMAGE + THEME TOGGLE
+  // ---------------------------
   void _toggleImageAndTheme() {
     _controller.reverse().then((_) {
       if (!mounted) return;
+
       setState(() {
         _isFirstImage = !_isFirstImage;
       });
 
-      // ATTACH THE THEME TO THE FUNCTION CALL TO MAKE SWITCHING SAME TIME
       widget.toggleTheme();
 
       _controller.forward();
     });
   }
 
-  // MAKE IT LITTLE MORE FUN FOR NUMBERS INCREASED, DECREASED
   Color _counterColor() {
     if (_counter < 10) return Colors.green;
     if (_counter < 20) return Colors.orange;
@@ -167,7 +219,6 @@ class _MyHomePageState extends State<MyHomePage>
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
-          // TOGGLE BUTTON ANIMATION
           IconButton(
             tooltip: widget.isDark ? 'Switch to Light' : 'Switch to Dark',
             onPressed: widget.toggleTheme,
@@ -175,6 +226,17 @@ class _MyHomePageState extends State<MyHomePage>
           ),
         ],
       ),
+
+      // NEW: Undo button
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 20, right: 10),
+        child: FloatingActionButton(
+    onPressed: _history.isNotEmpty ? _undo : null,
+    child: const Icon(Icons.undo),
+  ),
+),
+
+
       body: Center(
         child: Container(
           constraints: const BoxConstraints(maxWidth: 520),
@@ -204,17 +266,17 @@ class _MyHomePageState extends State<MyHomePage>
                 children: [
                   ElevatedButton(
                     onPressed: () => _add(1),
-                    child: const Text('+1'), // INCREASEMENT SETTINGS
+                    child: const Text('+1'),
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton(
                     onPressed: () => _add(5),
-                    child: const Text('+5'), // INCREASEMENT SETTINGS
+                    child: const Text('+5'),
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton(
                     onPressed: () => _add(10),
-                    child: const Text('+10'), // INCREASEMENT SETTINGS
+                    child: const Text('+10'),
                   ),
                 ],
               ),
@@ -240,11 +302,11 @@ class _MyHomePageState extends State<MyHomePage>
 
               Text(
                 'Tap the image to toggle Sun/Moon + Theme',
-                style: TextStyle(color: cs.onSurface.withValues(alpha: 0.7  )),
+                style: TextStyle(color: cs.onSurface.withValues(alpha: 0.7)),
               ),
 
               const SizedBox(height: 12),
-              // WRAP THE IMAGE WITH GESTURE DETECTOR TO MAKE IT CLICKABLE, THEN ANIMATE WITH FADE AND SCALE TRANSITION
+
               GestureDetector(
                 onTap: _toggleImageAndTheme,
                 child: AnimatedContainer(
